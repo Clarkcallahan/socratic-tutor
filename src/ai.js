@@ -1,5 +1,7 @@
-// The only file that talks to the AI service. To use a different provider,
-// replace the body of callAnthropic() and keep the complete() signature.
+// The only file that talks to the AI service. Three providers:
+//   cloudflare: Cloudflare Workers AI (open models, free daily allowance, no key)
+//   anthropic:  Claude through the Anthropic API (needs ANTHROPIC_API_KEY)
+//   mock:       placeholder replies for clicking through the app
 import { config } from './env.js';
 
 /**
@@ -11,7 +13,32 @@ import { config } from './env.js';
  * @returns {Promise<string>}
  */
 export async function complete(o) {
-  return config.provider === 'mock' ? mock(o) : callAnthropic(o);
+  if (config.provider === 'mock') return mock(o);
+  if (config.provider === 'cloudflare') return callWorkersAi(o);
+  return callAnthropic(o);
+}
+
+const aiError = msg => Object.assign(new Error(msg), { status: 502 });
+
+async function callWorkersAi({ system, messages, maxTokens }) {
+  const systemText = system.map(b => b.text).join('\n\n');
+  let data;
+  try {
+    data = await config.ai.run(config.cfModel, {
+      messages: [{ role: 'system', content: systemText }, ...messages],
+      max_completion_tokens: maxTokens,
+    });
+  } catch (e) {
+    console.error(`Workers AI request failed: ${String(e?.message || e).slice(0, 500)}`);
+    throw aiError(/limit|quota|neuron|429|4006/i.test(String(e?.message))
+      ? 'The free daily AI allowance is used up. It resets each day at 00:00 UTC.'
+      : 'The AI service returned an error.');
+  }
+  const text = String(
+    data?.choices?.[0]?.message?.content ?? data?.response ?? ''
+  ).trim();
+  if (!text) throw aiError('The AI service returned an empty reply.');
+  return text;
 }
 
 async function callAnthropic({ system, messages, maxTokens }) {
@@ -61,7 +88,7 @@ function mock({ task, messages }) {
       partial: [], possible_misconceptions: [], open_questions: [],
       final_reflection: { summary: '', quote: '' },
       not_discussed: [],
-      evidence_note: 'This is a mock report produced without an AI service. Set AI_PROVIDER=anthropic for real reports.',
+      evidence_note: 'This is a mock report produced without an AI service. Set AI_PROVIDER to cloudflare or anthropic for real reports.',
     });
   }
   return JSON.stringify({

@@ -55,7 +55,7 @@ export async function generateReport(conversationId) {
 
   await q.run(`INSERT INTO reports (conversation_id, data, message_count, model, generated_at) VALUES (?, ?, ?, ?, datetime('now'))
          ON CONFLICT(conversation_id) DO UPDATE SET data = excluded.data, message_count = excluded.message_count, model = excluded.model, generated_at = excluded.generated_at`,
-    conversationId, JSON.stringify(data), rows.length, config.provider === 'mock' ? 'mock' : config.model);
+    conversationId, JSON.stringify(data), rows.length, config.provider === 'mock' ? 'mock' : config.provider === 'cloudflare' ? config.cfModel : config.model);
   return getReport(conversationId);
 }
 
@@ -100,7 +100,7 @@ export async function generateSummary(readingId) {
   };
   await q.run(`INSERT INTO class_summaries (reading_id, data, model, generated_at) VALUES (?, ?, ?, datetime('now'))
          ON CONFLICT(reading_id) DO UPDATE SET data = excluded.data, model = excluded.model, generated_at = excluded.generated_at`,
-    readingId, JSON.stringify(data), config.provider === 'mock' ? 'mock' : config.model);
+    readingId, JSON.stringify(data), config.provider === 'mock' ? 'mock' : config.provider === 'cloudflare' ? config.cfModel : config.model);
   return getSummary(readingId);
 }
 
