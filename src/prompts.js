@@ -1,13 +1,15 @@
 // Assembles what is sent to the AI. The instructions live in /prompts as plain
-// files and are re-read on each use, so edits take effect without a restart.
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+// files that are bundled into the Worker, so edits take effect on the next deploy
+// (push to GitHub).
+import tutorMd from '../prompts/tutor.md';
+import reportMd from '../prompts/report.md';
+import classSummaryMd from '../prompts/class-summary.md';
+import fixed from '../prompts/fixed-messages.json';
 
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'prompts');
-const load = name => fs.readFileSync(path.join(dir, name), 'utf8').trim();
+const files = { 'tutor.md': tutorMd, 'report.md': reportMd, 'class-summary.md': classSummaryMd };
+const load = name => files[name].trim();
 
-export const fixedMessages = () => JSON.parse(load('fixed-messages.json'));
+export const fixedMessages = () => fixed;
 
 const readingBlock = (course, reading) =>
   `# Assigned reading\n\nCourse: ${course.name}\nAssignment: ${reading.assignment || '(not specified)'}\n` +

@@ -27,13 +27,13 @@ function checker(rows) {
 }
 
 export async function generateReport(conversationId) {
-  const conv = q.get('SELECT * FROM conversations WHERE id = ?', conversationId);
+  const conv = await q.get('SELECT * FROM conversations WHERE id = ?', conversationId);
   if (!conv) throw Object.assign(new Error('Conversation not found.'), { status: 404 });
-  const rows = q.all('SELECT role, kind, content FROM messages WHERE conversation_id = ? ORDER BY id', conversationId);
+  const rows = await q.all('SELECT role, kind, content FROM messages WHERE conversation_id = ? ORDER BY id', conversationId);
   if (!rows.some(m => m.role === 'student'))
     throw Object.assign(new Error('This student has not written anything yet, so there is nothing to report.'), { status: 400 });
-  const reading = q.get('SELECT * FROM readings WHERE id = ?', conv.reading_id);
-  const course = q.get('SELECT * FROM courses WHERE id = ?', reading.course_id);
+  const reading = await q.get('SELECT * FROM readings WHERE id = ?', conv.reading_id);
+  const course = await q.get('SELECT * FROM courses WHERE id = ?', reading.course_id);
 
   const raw = parseJson(await complete({ task: 'report', ...reportRequest(course, reading, rows), maxTokens: 3000 }));
   const verified = checker(rows);
@@ -53,24 +53,24 @@ export async function generateReport(conversationId) {
     conversation_status: conv.status,
   };
 
-  q.run(`INSERT INTO reports (conversation_id, data, message_count, model, generated_at) VALUES (?, ?, ?, ?, datetime('now'))
+  await q.run(`INSERT INTO reports (conversation_id, data, message_count, model, generated_at) VALUES (?, ?, ?, ?, datetime('now'))
          ON CONFLICT(conversation_id) DO UPDATE SET data = excluded.data, message_count = excluded.message_count, model = excluded.model, generated_at = excluded.generated_at`,
     conversationId, JSON.stringify(data), rows.length, config.provider === 'mock' ? 'mock' : config.model);
   return getReport(conversationId);
 }
 
-export function getReport(conversationId) {
-  const r = q.get('SELECT * FROM reports WHERE conversation_id = ?', conversationId);
+export async function getReport(conversationId) {
+  const r = await q.get('SELECT * FROM reports WHERE conversation_id = ?', conversationId);
   if (!r) return null;
-  const count = q.get('SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ?', conversationId).n;
+  const count = (await q.get('SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ?', conversationId)).n;
   return { ...JSON.parse(r.data), generated_at: r.generated_at, model: r.model, stale: count !== r.message_count };
 }
 
 export async function generateSummary(readingId) {
-  const reading = q.get('SELECT * FROM readings WHERE id = ?', readingId);
+  const reading = await q.get('SELECT * FROM readings WHERE id = ?', readingId);
   if (!reading) throw Object.assign(new Error('Reading not found.'), { status: 404 });
-  const course = q.get('SELECT * FROM courses WHERE id = ?', reading.course_id);
-  const rows = q.all(
+  const course = await q.get('SELECT * FROM courses WHERE id = ?', reading.course_id);
+  const rows = await q.all(
     `SELECT rp.data FROM reports rp JOIN conversations c ON c.id = rp.conversation_id WHERE c.reading_id = ? ORDER BY c.id`, readingId);
   if (!rows.length) throw Object.assign(new Error('Generate at least one student report first.'), { status: 400 });
 
@@ -98,16 +98,16 @@ export async function generateSummary(readingId) {
     initial_reactions: str(raw.initial_reactions),
     caveats: str(raw.caveats),
   };
-  q.run(`INSERT INTO class_summaries (reading_id, data, model, generated_at) VALUES (?, ?, ?, datetime('now'))
+  await q.run(`INSERT INTO class_summaries (reading_id, data, model, generated_at) VALUES (?, ?, ?, datetime('now'))
          ON CONFLICT(reading_id) DO UPDATE SET data = excluded.data, model = excluded.model, generated_at = excluded.generated_at`,
     readingId, JSON.stringify(data), config.provider === 'mock' ? 'mock' : config.model);
   return getSummary(readingId);
 }
 
-export function getSummary(readingId) {
-  const r = q.get('SELECT * FROM class_summaries WHERE reading_id = ?', readingId);
+export async function getSummary(readingId) {
+  const r = await q.get('SELECT * FROM class_summaries WHERE reading_id = ?', readingId);
   if (!r) return null;
-  const total = q.get('SELECT COUNT(*) AS n FROM reports rp JOIN conversations c ON c.id = rp.conversation_id WHERE c.reading_id = ?', readingId).n;
+  const total = (await q.get('SELECT COUNT(*) AS n FROM reports rp JOIN conversations c ON c.id = rp.conversation_id WHERE c.reading_id = ?', readingId)).n;
   const d = JSON.parse(r.data);
   return { ...d, generated_at: r.generated_at, model: r.model, stale: total !== d.students_included };
 }

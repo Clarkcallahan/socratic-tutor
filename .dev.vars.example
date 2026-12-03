@@ -1,0 +1,8 @@
+# Copy to .dev.vars for local testing with `npm run dev`. Never commit .dev.vars.
+INSTRUCTOR_PASSWORD=change-me-to-12-plus-chars
+# Generate one with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+SESSION_SECRET=
+# Leave as mock to click through with placeholder replies, or set to anthropic and add a key.
+AI_PROVIDER=mock
+ANTHROPIC_API_KEY=
+LOCAL_DEV=true
