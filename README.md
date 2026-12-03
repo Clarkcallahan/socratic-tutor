@@ -12,22 +12,28 @@ The app runs on **Cloudflare Workers** and deploys itself from this GitHub repos
 |---|---|---|
 | The app (pages and API) | Cloudflare Worker `socratic-tutor` | Configured in `wrangler.jsonc`. The AI key stays on the server, never in the browser. |
 | Conversations and reports | Cloudflare D1 database `socratic-tutor-db` | SQLite managed by Cloudflare. Tables are created automatically on first use. |
-| AI | Anthropic API | Billed by Anthropic per conversation; set a monthly spending limit in their console. |
+| AI | Cloudflare Workers AI (default) | Open model `@cf/google/gemma-4-26b-a4b-it`. No key needed; the free plan includes 10,000 Neurons a day (see "AI usage" below). Claude through the Anthropic API is still available by setting `AI_PROVIDER` to `anthropic`. |
 
 The Workers free plan (100,000 requests a day) is plenty for a class. There is no separate server, no analytics, and no third-party scripts or fonts.
 
 ## One-time Cloudflare setup
 
 1. **Connect the repo.** In the Cloudflare dashboard, go to *Workers & Pages* > *Create* > *Import a repository*, sign in to GitHub, and pick `socratic-tutor`. Keep the defaults (build command empty, deploy command `npx wrangler deploy`) and press *Deploy*. The Worker name must stay `socratic-tutor` to match `wrangler.jsonc`.
-2. **Add the three secrets.** Open the new Worker > *Settings* > *Variables and Secrets* > *Add*, choose type *Secret*, and add:
-   - `ANTHROPIC_API_KEY`: from console.anthropic.com
+2. **Add the secrets.** Open the new Worker > *Settings* > *Variables and Secrets* > *Add*, choose type *Secret*, and add:
    - `INSTRUCTOR_PASSWORD`: 12+ characters
    - `SESSION_SECRET`: 32+ random characters (for example, run `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`)
+   - `ANTHROPIC_API_KEY`: only if you switch `AI_PROVIDER` to `anthropic` (from console.anthropic.com)
    Until these exist, the site shows "The tutor is not set up yet."
 3. **Open the site** at the `*.workers.dev` address shown on the Worker's page, then go to `/instructor`.
 4. **Optional: your own address.** Worker > *Settings* > *Domains & Routes* > *Add* > *Custom domain* (for example `tutor.yourdomain.com`; the domain must be on Cloudflare).
 
-Plain settings (`AI_PROVIDER`, `ANTHROPIC_MODEL`, `MIN_STUDENT_TURNS`, `MAX_STUDENT_TURNS`, `EMBED_ORIGINS`) live in the `vars` section of `wrangler.jsonc`. Change them there and push. Logs are under the Worker's *Observability* tab.
+Plain settings (`AI_PROVIDER`, `CF_AI_MODEL`, `ANTHROPIC_MODEL`, `MIN_STUDENT_TURNS`, `MAX_STUDENT_TURNS`, `EMBED_ORIGINS`) live in the `vars` section of `wrangler.jsonc`. Change them there and push. Logs are under the Worker's *Observability* tab.
+
+## AI usage
+
+With `AI_PROVIDER` set to `cloudflare`, replies come from Cloudflare Workers AI. The Workers free plan includes 10,000 Neurons a day, resetting at 00:00 UTC (5 p.m. Mountain in winter, 6 p.m. in summer). Every tutor reply resends the whole reading, so usage grows with reading length and conversation length. As a rough guide with the default model, a 10-turn conversation about a 6,000-word reading plus its report uses roughly 1,200 Neurons, so about 8 such conversations a day fit in the free allowance. Shorter readings or excerpts stretch it further. When the allowance runs out, replies fail until the reset. For a whole class working on the same day, the Workers Paid plan ($5 a month) bills extra usage per Neuron, which is small at this scale. Usage is shown under *Workers AI* in the Cloudflare dashboard.
+
+To switch models, change `CF_AI_MODEL` in `wrangler.jsonc` to another model from the Workers AI catalog and push. To use Claude instead, set `AI_PROVIDER` to `anthropic`, add the `ANTHROPIC_API_KEY` secret, and update the notice in `public/student.html`.
 
 ## Try it on your own computer
 
@@ -81,7 +87,7 @@ AI-drafted reports can still be wrong. The transcript is always shown beneath th
 ## Privacy and security
 
 - **Collected:** student name, messages, tutor replies, timestamps. Nothing else. No student accounts, no cookies for students, no analytics.
-- **Sent to the AI service:** the reading text, your voice guide, and the conversation messages. Student names are not sent. Students are told not to put private information in messages. The student notice names Anthropic; if you change providers in `src/ai.js`, update the notice in `public/student.html`.
+- **Sent to the AI service:** the reading text, your voice guide, and the conversation messages. Student names are not sent. Students are told not to put private information in messages. The student notice names Cloudflare Workers AI; if you change `AI_PROVIDER`, update the notice in `public/student.html`.
 - **Student access:** starting a conversation creates a random private key kept in that student's browser. Only that browser and the instructor can see the conversation. Only a scrambled (hashed) copy of the key is stored on the server.
 - **Instructor access:** password sign-in with an 8-hour, HTTP-only, signed cookie; sign-in attempts are rate-limited (per Cloudflare server, so treat it as a speed bump; the password length is the real protection).
 - **Secrets:** the API key, password, and signing secret are stored as Cloudflare secrets on the server and never sent to the browser.
