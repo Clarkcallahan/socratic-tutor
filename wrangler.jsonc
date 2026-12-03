@@ -1,0 +1,43 @@
+// Cloudflare Workers configuration. Cloudflare reads this file on every push
+// to GitHub (Workers Builds) and deploys the app.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "socratic-tutor",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Pages in /public. The Worker runs first so it can add security headers
+  // and keep the instructor area out of caches.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none"
+  },
+
+  // Conversations, readings and reports. The tables are created
+  // automatically on first use (see src/db.js).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "socratic-tutor-db",
+      "database_id": "13acef59-62e5-4f45-a7fc-9e0ebca18cc6"
+    }
+  ],
+
+  // Prompt files are bundled into the Worker. Edit them and push to update.
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
+
+  // Plain settings. Secrets (ANTHROPIC_API_KEY, INSTRUCTOR_PASSWORD,
+  // SESSION_SECRET) go in the Cloudflare dashboard, never in this file.
+  "vars": {
+    "AI_PROVIDER": "anthropic",
+    "ANTHROPIC_MODEL": "claude-sonnet-5-5",
+    "MIN_STUDENT_TURNS": "4",
+    "MAX_STUDENT_TURNS": "30",
+    "EMBED_ORIGINS": ""
+  },
+
+  "observability": { "enabled": true }
+}
