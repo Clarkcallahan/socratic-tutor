@@ -42,7 +42,7 @@
     "CF_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
     "ANTHROPIC_MODEL": "claude-sonnet-5-5",
     "MIN_STUDENT_TURNS": "4",
-    "MAX_STUDENT_TURNS": "30",
+    "MAX_STUDENT_TURNS": "12",
     "EMBED_ORIGINS": ""
   },
 
